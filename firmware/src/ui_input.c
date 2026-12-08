@@ -5,6 +5,12 @@
 /* ----------------------------------------------------------- LEDs --- */
 /* The LED picture is built off-line and copied one byte per column: clearing
  * and relighting would let the 10 kHz scan catch the dark gap and flicker. */
+#if BOARD_SMK37
+#define LED_PLAY_GREEN 0u
+static void led_pos_init(void) {}
+static void led_put(uint8_t *nl, uint32_t id, int on) { (void)nl; if (id < 18u) fm1_led_key(id, on); }
+static void led_clear(uint8_t *nl, uint32_t id) { (void)nl; if (id < 18u) fm1_led_key(id, 0); }
+#else
 static uint8_t led_pos[41];                        /* (col << 3) | row bit, 0xFF = none */
 
 static void led_pos_init(void)
@@ -34,6 +40,7 @@ static void led_clear(uint8_t *nl, uint32_t id)
     if (q != 0xFF)
         nl[q >> 3] &= (uint8_t)~(1u << (q & 7u));
 }
+#endif
 
 static const uint8_t FAM_BTN[FAM_COUNT] = {B_HOME, B_ENV, B_LFO, B_FX, B_SCL, B_EDIT, B_GLO, B_SAVE,
                                            B_ARP, B_SEQ, B_GLO};   /* GLO: mixer + global settings; REC is transport */

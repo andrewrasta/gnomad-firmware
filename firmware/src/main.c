@@ -149,7 +149,15 @@ static void fm1_main(void)
     felucca_dbg.prev_frames = felucca_dbg.ui_frames;
     felucca_dbg.prev_rst = fm1_boot.p3_rst;
     fm1_input_init();
+#if !BOARD_SMK37
     fm1_adc_init();
+#else
+    if (flash_ok) {
+        static uint8_t trim[0x22Cu] __attribute__((aligned(4)));
+        if (!st_read(SMK_TRIM_FLASH, trim, sizeof trim))
+            smk_trim_load(trim);
+    }
+#endif
     panel_init();
     felucca_init();
     audio_init();
@@ -161,10 +169,20 @@ static void fm1_main(void)
     fm1_guard_lock_top();
     fm1_irq_enable_all();
     fm1_delay_ms(30);
+#if BOARD_SMK37
+    {
+        uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
+        if ((fm1_in.buttons & both) == both) {
+            panel_setup();
+            settings_save();
+        }
+    }
+#else
     if ((fm1_in.buttons & 3u) == 3u) {
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
+#endif
     fm1_delay_ms(400);
     lcd_fill(0, 0, 240, 240, T_BG);
 
@@ -176,6 +194,28 @@ static void fm1_main(void)
             bootguard.pending = 0;
             bootguard.failed = 0;
         }
+#if BOARD_SMK37
+        {
+            static int32_t smk_vol = 2048;
+            int32_t dv = fm1_enc_take(SMK_ENC_MASTER);
+            (void)knob;
+            if (fm1_in.batt > 0)
+                song.batt_raw = song.batt_raw ? song.batt_raw + (fm1_in.batt - song.batt_raw) / 32 : fm1_in.batt;
+            if (dv) {
+                smk_vol = clamp(smk_vol + dv * 128, 0, 4096);
+                song.master_q12 = (uint32_t)smk_vol;
+            }
+            if (fm1_in.fader[3] >= 0) {
+                static int32_t last_f3 = -1;
+                int32_t f3 = fm1_in.fader[3];
+                if (last_f3 >= 0 && (f3 - last_f3 > 12 || last_f3 - f3 > 12)) {
+                    smk_vol = clamp(f3 * 4, 0, 4096);
+                    song.master_q12 = (uint32_t)smk_vol;
+                    last_f3 = f3;
+                } else if (last_f3 < 0) last_f3 = f3;
+            }
+        }
+#else
         {
             int32_t b = fm1_adc_read(FM1_ADC_BATT);     /* battery: slow IIR */
             if (b > 0)
@@ -190,6 +230,7 @@ static void fm1_main(void)
                 song.master_q12 = (k10 * k10) >> 8;            /* 0 .. ~4096 */
             }
         }
+#endif
         {   /* OCT- + OCT+ held 5 s: enter UBOOT with RAM intact (debug / update); a countdown
              * shows from 2 s over the whole screen (the menu and the dialogs too: ui_draw), letting
              * go cancels it */

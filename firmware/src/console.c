@@ -253,6 +253,9 @@ static void con_dbg(void)
  * bits of the 595 shift it spans), encoder transitions */
 static void con_inp(void)
 {
+#if BOARD_SMK37
+    con_puts("smk37 input\r\n");
+#else
     static uint32_t t_last;
     uint32_t now = fm1_ticks(), win = now - t_last, i, k;
     uint32_t win_us = win / FM1_TICKS_PER_US;
@@ -309,6 +312,7 @@ static void con_inp(void)
         memset((void *)&fm1_in_stat.gap_max, 0, sizeof fm1_in_stat - sizeof fm1_in_stat.last);
         fm1__unlock(k2);
     }
+#endif
 }
 
 static void con_crash(void)
